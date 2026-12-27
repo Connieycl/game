@@ -1,0 +1,338 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>t/d tu/du 语音小游戏</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: "PingFang SC", "Microsoft YaHei", sans-serif;
+    background: linear-gradient(180deg, #e8fbf7 0%, #f7fdf6 100%);
+    min-height: 100vh;
+    display: flex; align-items: center; justify-content: center;
+    padding: 20px;
+  }
+  .card {
+    width: 100%; max-width: 800px;
+    background: #ffffff;
+    border-radius: 24px;
+    box-shadow: 0 8px 24px rgba(70, 140, 120, 0.12);
+    padding: 30px;
+    text-align: center;
+  }
+  h1 {
+    font-size: 32px;
+    color: #2f6f63;
+    margin-bottom: 8px;
+  }
+  .subtitle {
+    font-size: 18px;
+    color: #6fa89c;
+    margin-bottom: 20px;
+  }
+  .emoji {
+    font-size: 40px;
+    margin: 10px 0;
+  }
+  /* 【修改点】大标题（拼一拼/听一听）改小 */
+  .question {
+    font-size: 32px; 
+    font-weight: 900;
+    color: #2d5e54;
+    margin: 15px 0;
+    line-height: 1.2;
+  }
+  /* 【修改点】拼音题目改大，作为视觉中心 */
+  .pinyin {
+    font-size: 56px; 
+    color: #f08a5d;
+    margin-bottom: 8px;
+    font-weight: bold;
+  }
+  .ipa {
+    font-size: 20px;
+    color: #8a9bb5;
+    margin-bottom: 15px;
+    font-family: "Times New Roman", serif;
+  }
+  .options {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 15px;
+    margin: 20px 0;
+  }
+  .option-btn {
+    padding: 20px 15px;
+    font-size: 32px;
+    font-weight: 800;
+    border: none;
+    border-radius: 20px;
+    cursor: pointer;
+    transition: transform 0.15s, box-shadow 0.15s;
+  }
+  .option-btn.d {
+    background: #d8f1ff;
+    color: #2c6e91;
+    box-shadow: 0 6px 0 #a9d6ee;
+  }
+  .option-btn.t {
+    background: #ffe6d5;
+    color: #c25b2a;
+    box-shadow: 0 6px 0 #f5b990;
+  }
+  .option-btn:hover { transform: translateY(-2px); }
+  .option-btn:active { transform: translateY(3px); box-shadow: none; }
+  .listen-btn {
+    background: #b8ecd9;
+    color: #225f51;
+    border: none;
+    border-radius: 50px;
+    padding: 12px 24px;
+    font-size: 20px;
+    font-weight: 700;
+    cursor: pointer;
+    margin-bottom: 10px;
+  }
+  .feedback {
+    font-size: 28px;
+    font-weight: 900;
+    min-height: 40px;
+    margin: 10px 0;
+  }
+  .correct { color: #27a36b; }
+  .wrong { color: #e05a4f; }
+  .progress {
+    font-size: 18px;
+    color: #7da69c;
+    margin-top: 15px;
+  }
+  .restart {
+    margin-top: 15px;
+    background: #ffd66b;
+    color: #5a4200;
+    border: none;
+    border-radius: 50px;
+    padding: 12px 30px;
+    font-size: 22px;
+    font-weight: 800;
+    cursor: pointer;
+    display: none;
+  }
+</style>
+</head>
+<body>
+<div class="card">
+  <h1>🐰 拼音小闯关</h1>
+  <div class="subtitle">t / d · tu / du</div>
+
+  <div class="emoji" id="emoji"></div>
+  <div class="question" id="question">准备好了吗？</div>
+  <div class="pinyin" id="pinyin">点击下方按钮开始</div>
+  <div class="ipa" id="ipa"></div>
+
+  <div class="options" id="options">
+    <button class="option-btn d" onclick="answer('d')">d</button>
+    <button class="option-btn t" onclick="answer('t')">t</button>
+  </div>
+
+  <button class="listen-btn" onclick="speakCurrent()">🔊 听一听</button>
+  <div class="feedback" id="feedback"></div>
+  <div class="progress" id="progress">第 0 / 6 题</div>
+  <button class="restart" id="restartBtn" onclick="startGame()">再玩一次</button>
+</div>
+
+<script>
+  // ========== 音效系统 ==========
+  const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  
+  function playCorrectSound() {
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.connect(gain);
+    gain.connect(audioCtx.destination);
+    osc.frequency.setValueAtTime(523.25, audioCtx.currentTime);
+    osc.frequency.setValueAtTime(659.25, audioCtx.currentTime + 0.1);
+    osc.frequency.setValueAtTime(783.99, audioCtx.currentTime + 0.2);
+    gain.gain.setValueAtTime(0.3, audioCtx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.4);
+    osc.start(audioCtx.currentTime);
+    osc.stop(audioCtx.currentTime + 0.4);
+  }
+  
+  function playWrongSound() {
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.connect(gain);
+    gain.connect(audioCtx.destination);
+    osc.type = 'sawtooth';
+    osc.frequency.setValueAtTime(220, audioCtx.currentTime);
+    osc.frequency.setValueAtTime(233.08, audioCtx.currentTime + 0.15);
+    gain.gain.setValueAtTime(0.2, audioCtx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.3);
+    osc.start(audioCtx.currentTime);
+    osc.stop(audioCtx.currentTime + 0.3);
+  }
+
+  // ========== 题库 ==========
+  const questions = [
+    {
+      type: 'build',
+      emoji: '🧩',
+      question: '拼一拼',
+      pinyin: 't + u = ?',
+      ipa: '[tʰ] + [u]',
+      answer: 'tu',
+      options: ['tu', 'du'],
+      speakText: 'tu'
+    },
+    {
+      type: 'build',
+      emoji: '🧩',
+      question: '拼一拼',
+      pinyin: 'd + u = ?',
+      ipa: '[t] + [u]',
+      answer: 'du',
+      options: ['du', 'tu'],
+      speakText: 'du'
+    },
+    {
+      type: 'listen',
+      emoji: '👂',
+      question: '听一听',
+      pinyin: '是 tu 还是 du？',
+      ipa: '[tʰu] 还是 [tu]',
+      answer: 'tu',
+      options: ['tu', 'du'],
+      speakText: 'tu'
+    },
+    {
+      type: 'listen',
+      emoji: '👂',
+      question: '听一听',
+      pinyin: '是 tu 还是 du？',
+      ipa: '[tʰu] 还是 [tu]',
+      answer: 'du',
+      options: ['du', 'tu'],
+      speakText: '嘟' // 【修改点】第4关改为一声的 du (嘟)
+    },
+    {
+      type: 'tone',
+      emoji: '🐰',
+      question: '听四声',
+      pinyin: '兔',
+      ipa: '[tʰu˥˩]',
+      answer: 'tù',
+      options: ['tū', 'tú', 'tǔ', 'tù'],
+      speakText: '兔'
+    },
+    {
+      type: 'tone',
+      emoji: '📖',
+      question: '听四声',
+      pinyin: '肚',  
+      ipa: '[tu˥˩]',  
+      answer: 'dù',   
+      options: ['dū', 'dú', 'dǔ', 'dù'],
+      speakText: '肚'  
+    }
+  ];
+
+  let index = 0;
+  let score = 0;
+  let locked = false;
+
+  function startGame() {
+    index = 0; score = 0; locked = false;
+    document.getElementById("restartBtn").style.display = "none";
+    document.getElementById("feedback").textContent = "";
+    updateQuestion();
+  }
+
+  function updateQuestion() {
+    if (index >= questions.length) {
+      document.getElementById("question").textContent = "🎉 太棒了！";
+      document.getElementById("pinyin").textContent = `你答对了 ${score} / ${questions.length} 题`;
+      document.getElementById("ipa").textContent = "";
+      document.getElementById("emoji").textContent = "🏆";
+      document.getElementById("options").style.display = "none";
+      document.getElementById("restartBtn").style.display = "inline-block";
+      document.getElementById("progress").textContent = `完成 ${score} / ${questions.length}`;
+      return;
+    }
+    
+    const q = questions[index];
+    document.getElementById("emoji").textContent = q.emoji;
+    document.getElementById("question").textContent = q.question;
+    document.getElementById("pinyin").textContent = q.pinyin;
+    document.getElementById("ipa").textContent = q.ipa;
+    document.getElementById("progress").textContent = `第 ${index + 1} / ${questions.length} 题`;
+    document.getElementById("feedback").textContent = "";
+    
+    const optionsDiv = document.getElementById("options");
+    optionsDiv.innerHTML = '';
+    optionsDiv.style.display = 'grid';
+    
+    if (q.type === 'tone') {
+      optionsDiv.style.gridTemplateColumns = '1fr 1fr';
+      q.options.forEach(opt => {
+        const btn = document.createElement('button');
+        btn.className = 'option-btn ' + (opt.startsWith('t') ? 't' : 'd');
+        btn.textContent = opt;
+        btn.onclick = () => answer(opt);
+        optionsDiv.appendChild(btn);
+      });
+    } else {
+      q.options.forEach(opt => {
+        const btn = document.createElement('button');
+        btn.className = 'option-btn ' + (opt.startsWith('t') ? 't' : 'd');
+        btn.textContent = opt;
+        btn.onclick = () => answer(opt);
+        optionsDiv.appendChild(btn);
+      });
+    }
+    
+    locked = false;
+    setTimeout(() => speakCurrent(), 300);
+  }
+
+  function answer(answer) {
+    if (locked) return;
+    const q = questions[index];
+    const fb = document.getElementById("feedback");
+    
+    if (answer === q.answer) {
+      locked = true;
+      score++;
+      fb.textContent = "✅ 太棒了！";
+      fb.className = "feedback correct";
+      playCorrectSound();
+      setTimeout(() => { index++; updateQuestion(); }, 1200);
+    } else {
+      fb.textContent = "❌ 再听一次～";
+      fb.className = "feedback wrong";
+      playWrongSound();
+      speakCurrent();
+    }
+  }
+
+  function speakCurrent() {
+    const q = questions[index];
+    if (!q) return;
+    speak(q.speakText);
+  }
+
+  function speak(text) {
+    if (!window.speechSynthesis) return;
+    window.speechSynthesis.cancel();
+    const u = new SpeechSynthesisUtterance(text);
+    u.lang = 'zh-CN';
+    u.rate = 0.75;
+    u.pitch = 1.1;
+    window.speechSynthesis.speak(u);
+  }
+
+  startGame();
+</script>
+</body>
+</html>
